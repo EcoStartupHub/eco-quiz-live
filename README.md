@@ -7,7 +7,7 @@ Eco Start-Up Club çempionatı. Server yoxdur: saytı **GitHub Pages** yayımlay
 ### 1. Supabase
 1. https://supabase.com saytında pulsuz layihə yaradın.
 2. **SQL Editor** → `supabase/schema.sql` faylının məzmununu yapışdırıb **Run** edin.
-3. Eyni yerdə `supabase/seed_questions.sql` faylını işə salın (150 sual).
+3. Eyni yerdə `supabase/seed_questions.sql` faylını işə salın (120 sual — hər mərhələdə 30 sual).
 4. **Admin PIN təyin edin** (SQL Editor-də; PIN təyin edilməyənə qədər admin girişi bağlıdır):
    ```sql
    update config set value = 'ÖZ-PİNİNİZ' where key = 'admin_pin';
