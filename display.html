@@ -1,0 +1,141 @@
+<!doctype html>
+<html lang="az">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Eco-Quiz Live Arena</title>
+<link rel="icon" href="assets/logo.png">
+<link rel="stylesheet" href="assets/theme.css">
+<style>
+body{text-align:center}.shell{width:min(1560px,96%)}
+.bigq{font:800 clamp(32px,4.8vw,68px) Inter,'Segoe UI',Arial,sans-serif;line-height:1.18;margin:26px auto;max-width:1360px}
+.dopt{padding:24px 26px;border-radius:20px;background:#123625;border:2px solid #356747;font-size:clamp(19px,2.2vw,30px);font-weight:700;text-align:left;transition:.3s}
+.dopt.correct{background:linear-gradient(135deg,#1d7a4a,#155936);border-color:var(--mint);box-shadow:0 0 36px #79f0a555;transform:scale(1.02)}
+.dopt.dim{opacity:.42}
+.dgrid{display:grid;grid-template-columns:1fr 1fr;gap:18px;max-width:1320px;margin:24px auto}
+.dexp{max-width:1320px;margin:22px auto;padding:22px 28px;border-radius:20px;border:2px solid var(--mint);background:#103926;font-size:clamp(18px,2vw,26px);line-height:1.45;text-align:left;box-shadow:0 16px 44px #0007}
+.leaders{max-width:920px;margin:34px auto;text-align:left}.leaders .boardrow{font-size:18px;padding:15px}
+.overlay{position:fixed;inset:0;z-index:100;background:#06110d;display:none;align-items:center;justify-content:center}
+@media(max-width:700px){.dgrid{grid-template-columns:1fr}}
+</style>
+</head>
+<body>
+<div id="posterScreen" class="overlay">
+  <img src="assets/poster.png" alt="Eco-Quiz Live" style="max-width:100%;max-height:100%;object-fit:contain" onerror="this.style.display='none';document.getElementById('posterFallback').style.display='block'">
+  <div id="posterFallback" style="display:none;text-align:center;padding:40px">
+    <img src="assets/logo.png" alt="" style="width:min(280px,40vw);margin-bottom:24px;border-radius:24px;box-shadow:0 0 40px #79f0a544">
+    <h1 style="font-size:clamp(28px,5vw,56px);margin:0 0 12px;letter-spacing:3px">ECO-QUIZ LIVE</h1>
+    <p style="font-size:clamp(16px,2.5vw,28px);color:var(--mint);margin:0">Biliklə daha yaşıl gələcəyə!</p>
+  </div>
+</div>
+<div id="breakScreen" class="overlay">
+  <div style="text-align:center;padding:40px">
+    <div style="font-size:clamp(48px,10vw,120px);margin-bottom:16px">⏸</div>
+    <h1 style="font-size:clamp(36px,7vw,80px);margin:0 0 12px;letter-spacing:4px;color:var(--mint)">FASILƏ</h1>
+    <p style="font-size:clamp(18px,3vw,32px);color:var(--muted);margin:0">Tezliklə davam edəcəyik</p>
+  </div>
+</div>
+<div id="boardScreen" class="overlay" style="background:linear-gradient(160deg,#06110d 0%,#0a2117 50%,#07140f 100%);overflow:auto;align-items:flex-start;padding:32px 24px 48px">
+  <div style="max-width:1100px;margin:0 auto;width:100%">
+    <div style="display:flex;align-items:center;justify-content:center;gap:16px;margin-bottom:28px">
+      <img src="assets/logo.png" alt="" style="width:56px;height:56px;border-radius:14px;box-shadow:0 0 24px #79f0a544">
+      <div style="text-align:left"><div style="font-size:clamp(22px,3.5vw,36px);font-weight:800;letter-spacing:2px">CANLI SIRALAMA</div><div id="boardStageLabel" style="color:var(--mint);font-size:clamp(13px,1.8vw,18px);font-weight:700;letter-spacing:1px">—</div></div>
+    </div>
+    <div id="bigBoard"></div>
+  </div>
+</div>
+
+<main class="shell" id="mainArena">
+  <header class="top"><div class="brand"><img class="logo logo-lg" src="assets/logo.png" alt="Eco-Quiz Live" width="64" height="64"><div>ECO-QUIZ LIVE<small id="hostLine">—</small></div></div><div class="pill" id="stage">—</div></header>
+  <div class="eyebrow" id="num">BİLİKLƏ DAHA YAŞIL GƏLƏCƏYƏ!</div>
+  <div class="timer" id="timer">01:00</div>
+  <h1 class="bigq" id="q">Aparıcının və təşkilatçının yarışı başlatmasını gözləyin.</h1>
+  <div class="dgrid" id="opts"></div>
+  <div class="dexp hidden" id="exp"></div>
+  <section class="panel leaders"><h2>&#127942; CANLI SIRALAMA</h2><p class="tiny">Rəsmi sıralama cavablar açıqlandıqdan sonra yenilənir.</p><div id="board"></div></section>
+</main>
+
+<script src="assets/config.js"></script>
+<script src="assets/common.js"></script>
+<script>
+const {rpc, esc, mmss, letter, poll, tickBeep, revealChime} = Eco;
+const $ = id => document.getElementById(id);
+let S = null, fetchedAt = 0, lastRevealKey = '', curMode = 'normal', lastKey = '', lastBoardKey = '';
+const overlays = {poster: $('posterScreen'), break: $('breakScreen'), leaderboard: $('boardScreen')};
+
+function setMode(m){
+  curMode = m || 'normal';
+  Object.values(overlays).forEach(o => o.style.display = 'none');
+  const o = overlays[curMode];
+  if (o) { o.style.display = curMode === 'leaderboard' ? 'flex' : 'flex'; $('mainArena').style.visibility = 'hidden'; }
+  else $('mainArena').style.visibility = 'visible';
+}
+const remainingNow = () => (!S || !S.current || S.current.revealed || S.remaining <= 0) ? 0 : Math.max(0, Math.ceil(S.remaining - (Date.now() - fetchedAt) / 1000));
+const sub = x => x.member1 ? esc(x.member1) + (x.member2 ? ' &amp; ' + esc(x.member2) : '') : (x.team_name ? esc(x.team_name) : '');
+
+function renderBigBoard(list, label){
+  $('boardStageLabel').textContent = (label || '').toUpperCase();
+  const rows = list || [];
+  if (!rows.length) { $('bigBoard').innerHTML = '<div style="text-align:center;color:var(--muted);font-size:24px;padding:60px 20px">Hələ nəticə yoxdur</div>'; return; }
+  $('bigBoard').innerHTML = rows.slice(0, 8).map((x, i) => {
+    const medal = i === 0 ? '🥇' : i === 1 ? '🥈' : i === 2 ? '🥉' : '';
+    const border = i === 0 ? '2px solid var(--gold)' : i < 3 ? '1px solid #79f0a555' : '1px solid #ffffff12';
+    const bg = i === 0 ? 'linear-gradient(135deg,#1a3d28,#0f281c)' : i < 3 ? '#0f281c' : '#0a1c14';
+    return `<div style="display:grid;grid-template-columns:72px 1fr auto;gap:18px;align-items:center;padding:clamp(16px,2.5vw,28px) clamp(18px,3vw,32px);margin:10px 0;border-radius:18px;background:${bg};border:${border};transform:scale(${i===0?1.06:i<3?1.02:1});box-shadow:${i===0?'0 12px 40px #ffd36b22':'0 6px 20px #0004'}">
+      <div style="font-size:clamp(28px,4vw,48px);font-weight:900;color:var(--lime);text-align:center">${medal || ('#' + x.rank)}</div>
+      <div style="text-align:left"><div style="font-size:clamp(22px,3.2vw,40px);font-weight:800">${esc(x.name)}</div><div style="font-size:clamp(13px,1.6vw,18px);color:var(--muted);margin-top:4px">${sub(x)}</div></div>
+      <div style="text-align:right"><div style="font-size:clamp(26px,4vw,48px);font-weight:900;color:var(--mint)">${x.score}</div><div style="font-size:clamp(12px,1.4vw,16px);color:var(--muted)">${(x.correct_ms/1000).toFixed(1)}s</div></div>
+    </div>`;
+  }).join('');
+}
+
+function render(){
+  const s = S, c = s.current;
+  const mode = s.display_mode || 'normal';
+  if (mode !== curMode) setMode(mode);
+  if (mode === 'poster' || mode === 'break') return;
+  if (mode === 'leaderboard') { renderBigBoard(s.leaderboard, s.stage.label); return; }
+
+  $('stage').textContent = s.stage.label;
+  $('hostLine').textContent = (s.stage.day || '').toUpperCase() + ' · APARICI: ' + (s.stage.host || '').toUpperCase();
+  const bk = s.stage.seq + ':' + (c ? c.number : '-') + ':' + (c && c.revealed ? 1 : 0) + ':' + (s.leaderboard || []).map(x => x.id + ':' + x.score + ':' + x.correct_ms).join('|');
+  if (bk !== lastBoardKey) {
+    lastBoardKey = bk;
+    $('board').innerHTML = (s.leaderboard || []).slice(0, 8).map(x => `<div class="boardrow board-enter"><b class="rank">#${x.rank}</b><b>${esc(x.name)}</b><b class="score">${x.score} xal</b><span class="tiny">${(x.correct_ms/1000).toFixed(1)}s</span></div>`).join('');
+  }
+  if (s.finished) { $('num').textContent = 'MƏRHƏLƏ TAMAMLANDI'; $('q').textContent = 'Təbrik edirik!'; $('opts').innerHTML = ''; $('exp').classList.add('hidden'); $('timer').textContent = '00:00'; return; }
+  if (!c) { $('num').textContent = 'BİLİKLƏ DAHA YAŞIL GƏLƏCƏYƏ!'; $('q').textContent = 'Aparıcının və təşkilatçının yarışı başlatmasını gözləyin.'; $('opts').innerHTML = ''; $('exp').classList.add('hidden'); $('timer').textContent = mmss(s.qtime || 60); lastKey = ''; return; }
+
+  const key = s.stage.seq + ':' + c.number, isNew = key !== lastKey;
+  if (isNew) { lastKey = key; $('q').classList.remove('q-enter'); void $('q').offsetWidth; $('q').classList.add('q-enter'); }
+  $('num').textContent = 'SUAL ' + c.number + ' / ' + c.total;
+  $('q').textContent = c.q;
+  const just = Boolean(c.revealed && lastRevealKey !== key);
+  if (c.revealed && just) { lastRevealKey = key; revealChime(); } else if (!c.revealed) lastRevealKey = '';
+  const sig = key + '|' + c.revealed;
+  if ($('opts').dataset.sig !== sig) {
+    $('opts').dataset.sig = sig;
+    $('opts').innerHTML = c.o.map((x, i) => {
+      let cls = 'dopt';
+      if (isNew && !c.revealed) cls += ' opt-enter';
+      if (c.revealed) cls += i === c.answer ? (just ? ' correct reveal-flash' : ' correct') : ' dim';
+      return `<div class="${cls}">${letter(i)}. ${esc(x)}</div>`;
+    }).join('');
+  }
+  if (c.revealed) {
+    if (just) { $('exp').classList.remove('reveal-pop'); void $('exp').offsetWidth; $('exp').classList.add('reveal-pop'); }
+    $('exp').classList.remove('hidden');
+    $('exp').innerHTML = `<b style="color:var(--mint)">DÜZGÜN CAVAB: ${letter(c.answer)}</b> &mdash; ${esc(c.explanation)}`;
+  } else { $('exp').classList.add('hidden'); $('exp').innerHTML = ''; }
+  tick();
+}
+function tick(){
+  if (!S || !S.current || curMode !== 'normal') return;
+  const r = remainingNow(), urgent = !S.current.revealed && r > 0 && r <= 10;
+  $('timer').textContent = mmss(r); $('timer').classList.toggle('urgent', urgent); tickBeep(urgent ? r : 0);
+}
+setInterval(tick, 250);
+poll(async () => { S = await rpc('get_state', {}); fetchedAt = Date.now(); render(); }, 1000);
+</script>
+</body>
+</html>

@@ -1,0 +1,271 @@
+<!doctype html>
+<html lang="az">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Eco-Quiz Live</title>
+<link rel="icon" href="assets/logo.png">
+<link rel="stylesheet" href="assets/theme.css">
+<style>
+.nosel,.nosel *{-webkit-user-select:none!important;user-select:none!important;-webkit-touch-callout:none!important}
+.logout{background:none;border:0;color:var(--muted);text-decoration:underline;cursor:pointer;font-size:12px;margin-top:6px}
+.codebox{letter-spacing:6px;text-transform:uppercase;text-align:center;font-size:24px;font-weight:800}
+</style>
+</head>
+<body>
+<main class="shell">
+  <header class="top">
+    <div class="brand"><img class="logo" src="assets/logo.png" alt="Eco-Quiz Live" width="48" height="48"><div>ECO-QUIZ LIVE<small>ECO START-UP CLUB &middot; CHAMPIONSHIP</small></div></div>
+    <div class="pill" id="dayPill">ECO-QUIZ</div>
+  </header>
+
+  <!-- Giriş -->
+  <section id="loginBox" class="panel hero">
+    <div class="eyebrow">ECO START-UP CLUB PRESENTS</div>
+    <h1 class="title">Biliklə daha<br><span style="color:var(--mint)">yaşıl gələcəyə!</span></h1>
+    <p class="muted">Təşkilatçı tərəfindən sizə verilmiş giriş kodunu daxil edin.</p>
+    <input id="code" class="field codebox" maxlength="12" placeholder="KOD" autocomplete="off" autocapitalize="characters" spellcheck="false">
+    <button class="btn" style="width:100%" id="loginBtn">DAXİL OL &rarr;</button>
+    <div id="loginMsg" class="notice hidden"></div>
+  </section>
+
+  <!-- Oyun -->
+  <section id="gameBox" class="hidden">
+    <section class="panel">
+      <div class="top">
+        <div>
+          <div class="eyebrow" id="stageEyebrow">—</div>
+          <h2 id="who" style="margin:6px 0 0">—</h2>
+          <div class="role" id="roleTag">—</div>
+          <div class="tiny" id="members" style="margin-top:6px"></div>
+        </div>
+        <div class="pill" id="liveTag">GÖZLƏNİLİR</div>
+      </div>
+      <div id="blocked" class="notice hidden"></div>
+      <div id="qwrap" class="nosel">
+        <div class="grid">
+          <div class="stat"><b id="qNumber">&mdash;</b><span class="tiny">Sual</span></div>
+          <div class="stat"><b class="timer" id="timer">01:00</b><span class="tiny">Qalan vaxt</span></div>
+        </div>
+        <div class="bar" style="margin:18px 0"><span id="progress" style="width:0%"></span></div>
+        <div class="qtext" id="question">Aparıcının və təşkilatçının yarışı başlatmasını gözləyin.</div>
+        <div id="options"></div>
+        <div class="confirmbar hidden" id="confirmBar"><button class="btn" id="confirmBtn" disabled>TƏSDİQ ET</button></div>
+        <div id="message" class="notice hidden"></div>
+        <div id="explanation" class="answerbox hidden"></div>
+      </div>
+    </section>
+
+    <section class="panel hidden" id="chatPanel">
+      <div class="top"><h2 style="margin:0">&#128172; Komanda çatı</h2><span class="pill">YALNIZ KOMANDANIZ GÖRÜR</span></div>
+      <p class="tiny">Baş üzv və adi üzv burada məsləhətləşir. Təşkilatçı çatı izləyə bilər.</p>
+      <div class="chat">
+        <div class="chatlog" id="chatLog"></div>
+        <div class="chatform"><input id="chatInput" class="field" maxlength="500" placeholder="Mesaj yazın…" autocomplete="off"><button class="btn" id="chatSend">Göndər</button></div>
+      </div>
+    </section>
+
+    <section class="panel">
+      <div class="top"><h2 style="margin:0">&#127942; Liderlər lövhəsi</h2><span class="pill">CANLI SIRALAMA</span></div>
+      <p class="tiny">Sıralama yalnız cavab açıqlandıqdan sonra yenilənir. Xallar bərabər olduqda bütün suallara sərf olunan ümumi cavab vaxtı az olan üstündür.</p>
+      <div id="leaderboard"></div>
+    </section>
+    <div style="text-align:center"><button class="logout" id="logoutBtn">Çıxış</button></div>
+  </section>
+</main>
+
+<script src="assets/config.js"></script>
+<script src="assets/common.js"></script>
+<script>
+const {rpc, store, esc, mmss, letter, poll, tickBeep, revealChime} = Eco;
+const $ = id => document.getElementById(id);
+let token = store.get('eco_token') || null;
+let S = null, fetchedAt = 0;
+let picked = {key: '', opt: null};
+let lastSig = '', lastQKey = '', lastRevealKey = '', lastChatSig = '', animKey = '';
+
+function note(id, t){ const e = $(id); e.textContent = t; e.classList.remove('hidden'); }
+function hide(id){ $(id).classList.add('hidden'); }
+function logout(msg){
+  token = null; store.del('eco_token'); S = null; lastSig = ''; lastChatSig = '';
+  $('gameBox').classList.add('hidden'); $('loginBox').classList.remove('hidden');
+  if (msg) note('loginMsg', msg); else hide('loginMsg');
+}
+
+async function doLogin(){
+  const c = $('code').value.trim(); if (!c) return;
+  $('loginBtn').disabled = true;
+  try {
+    const r = await rpc('login', {p_code: c});
+    if (!r.ok) { note('loginMsg', r.message || 'Giriş alınmadı.'); return; }
+    token = r.token; store.set('eco_token', token); hide('loginMsg'); $('code').value = '';
+    await refresh();
+  } catch (e) { note('loginMsg', e.message); }
+  finally { $('loginBtn').disabled = false; }
+}
+
+const roleLabel = i => i.kind === 'team' ? 'KOMANDA' : i.role === 'head' ? 'BAŞ ÜZV' : i.role === 'member' ? 'ADİ ÜZV' : 'FƏRDİ İŞTİRAKÇI';
+const remainingNow = () => {
+  if (!S || !S.current || S.current.revealed || S.remaining <= 0) return 0;
+  return Math.max(0, Math.ceil(S.remaining - (Date.now() - fetchedAt) / 1000));
+};
+
+function renderBoard(items, individual){
+  $('leaderboard').innerHTML = (items || []).map(x => `<div class="boardrow"><div class="rank">#${x.rank}</div><div><b>${esc(x.name)}</b><div class="tiny">${individual ? esc(x.team_name) : esc((x.member1||'') + (x.member2 ? ' & ' + x.member2 : ''))}</div></div><div class="score">${x.score} xal</div><div class="tiny">${(x.correct_ms/1000).toFixed(1)}s</div></div>`).join('') || '<p class="muted">Nəticələr gözlənilir.</p>';
+}
+
+function renderChat(s){
+  const id = s.identity, on = s.chat_on && id && id.ok && s.stage.mode === 'team' && s.chat;
+  $('chatPanel').classList.toggle('hidden', !on);
+  if (!on) return;
+  const sig = s.chat.length + ':' + (s.chat.length ? s.chat[s.chat.length-1].id : 0);
+  if (sig === lastChatSig) return; lastChatSig = sig;
+  const log = $('chatLog'), near = log.scrollHeight - log.scrollTop - log.clientHeight < 60;
+  const lab = {head:'Baş üzv', member:'Adi üzv', team:'Komanda'};
+  log.innerHTML = s.chat.map(m => {
+    const t = new Date(m.at), hh = String(t.getHours()).padStart(2,'0') + ':' + String(t.getMinutes()).padStart(2,'0');
+    return `<div class="msg ${m.sender === id.name ? 'me' : ''}"><b>${esc(m.sender)} · ${lab[m.role]||''}<i>${hh}</i></b>${esc(m.body)}</div>`;
+  }).join('') || '<div class="tiny">Hələ mesaj yoxdur.</div>';
+  if (near || s.chat.length === 1) log.scrollTop = log.scrollHeight;
+}
+
+function renderOptions(s){
+  const c = s.current, id = s.identity, rem = remainingNow();
+  const isMember = id.role === 'member';
+  const key = s.stage.seq + ':' + c.number;
+  if (key !== lastQKey) { lastQKey = key; picked = {key, opt: null}; }
+  const answered = !!id.answered;
+  const sel = (id.selected_option === undefined || id.selected_option === null) ? null : id.selected_option;
+  const sug = id.suggestion === undefined ? null : id.suggestion;
+  if (isMember && picked.opt === null && sug !== null) picked.opt = sug;
+  const canAct = !answered && !c.revealed && rem > 0;
+  const sig = [key, c.revealed, answered, sel, sug, picked.opt, canAct, id.role].join('|');
+  if (sig !== lastSig) {
+    const isNew = animKey !== key;
+    animKey = key;
+    lastSig = sig;
+    const box = $('options'); box.innerHTML = '';
+    c.o.forEach((o, i) => {
+      const b = document.createElement('button');
+      let cls = 'option';
+      if (isNew && !c.revealed) cls += ' opt-enter';
+      const isSel = sel === i, isPick = picked.opt === i;
+      let tag = '';
+      if (c.revealed) { if (i === c.answer) cls += ' correct'; else if (isSel) cls += ' wrong'; }
+      else if (isSel) cls += ' selected';
+      else if (!isMember && canAct && isPick) cls += ' selected';
+      else if (isMember && canAct && isPick) cls += ' selected';
+      if (!isMember && sug === i && !answered && !c.revealed) { cls += ' sug'; tag = '<span class="tag">ÜZVÜN TÖVSİYƏSİ</span>'; }
+      if (isMember && sug === i && !answered && !c.revealed) tag = '<span class="tag">GÖNDƏRİLDİ</span>';
+      b.className = cls;
+      b.innerHTML = esc(letter(i) + '. ' + o) + (isSel ? ' ✓' : '') + tag;
+      b.disabled = !canAct;
+      b.onclick = () => { picked.opt = i; lastSig = ''; render(S); };
+      box.appendChild(b);
+    });
+    // təsdiq düyməsi
+    const bar = $('confirmBar'), btn = $('confirmBtn');
+    const show = canAct;
+    bar.classList.toggle('hidden', !show);
+    if (isMember) {
+      const same = picked.opt !== null && picked.opt === sug;
+      btn.textContent = same ? 'TÖVSİYƏ GÖNDƏRİLDİ ✓ (dəyişmək üçün başqa variant seçin)' : 'TÖVSİYƏNİ BAŞ ÜZVƏ GÖNDƏR';
+      btn.disabled = picked.opt === null || same;
+    } else {
+      btn.textContent = picked.opt === null ? 'ƏVVƏLCƏ VARİANT SEÇİN' : letter(picked.opt) + ' VARİANTINI TƏSDİQ ET';
+      btn.disabled = picked.opt === null;
+    }
+  }
+  // məlumat sətri
+  if (c.revealed) hide('message');
+  else if (answered) note('message', isMember ? 'Baş üzv cavabı təsdiqlədi. Nəticə düzgün cavab açıqlananda hesablanacaq.' : (sel !== null ? letter(sel) + ' variantı təsdiqləndi və qeydə alındı. ' : 'Cavab qeydə alındı. ') + 'Nəticə düzgün cavab açıqlananda hesablanacaq.');
+  else if (rem <= 0) note('message', 'Vaxt bitdi. Düzgün cavabın açıqlanmasını gözləyin.');
+  else if (isMember) note('message', 'Siz tövsiyə verirsiniz: variantı seçin və göndərin. Cavabı yalnız baş üzv təsdiqləyir.');
+  else if (id.kind === 'player' && id.role === 'head' && s.stage.mode === 'team' && s.stage.online) note('message', 'Variantı seçin və “Təsdiq et” düyməsini basın. Təsdiqdən sonra dəyişmək olmur.');
+  else note('message', 'Variantı seçin və “Təsdiq et” düyməsini basın. Təsdiqdən sonra dəyişmək olmur.');
+  // açıqlama
+  if (c.revealed) {
+    const rk = key; const just = lastRevealKey !== rk;
+    if (just) { lastRevealKey = rk; revealChime(); $('explanation').classList.remove('reveal-pop'); void $('explanation').offsetWidth; $('explanation').classList.add('reveal-pop'); }
+    $('explanation').textContent = 'DÜZGÜN CAVAB: ' + letter(c.answer) + '. ' + c.explanation;
+    $('explanation').classList.remove('hidden');
+  } else { lastRevealKey = ''; hide('explanation'); }
+}
+
+function render(s){
+  if (!s) return;
+  if (token && s.session_valid === false) { logout('Sessiya bitib. Kodla yenidən daxil olun.'); return; }
+  $('dayPill').textContent = (s.stage.day || 'ECO-QUIZ').toUpperCase();
+  renderBoard(s.leaderboard, s.stage.mode === 'individual');
+  if (!token || !s.identity) return;
+  $('loginBox').classList.add('hidden'); $('gameBox').classList.remove('hidden');
+  const id = s.identity;
+  $('stageEyebrow').textContent = s.stage.label + (s.stage.online ? ' · ONLAYN' : '') + ' · APARICI: ' + (s.stage.host || '').toUpperCase();
+  $('who').textContent = s.stage.mode === 'individual' ? id.name : id.team_name;
+  $('roleTag').textContent = roleLabel(id) + (s.stage.mode === 'individual' ? ' · ' + id.team_name : '');
+  $('members').textContent = s.stage.mode === 'team' && id.members ? id.members.map(m => (m.role === 'head' ? 'Baş üzv: ' : 'Adi üzv: ') + m.name).join('  ·  ') : '';
+  if (!id.ok) {
+    $('blocked').textContent = id.reason || 'Bu mərhələdə iştirak edə bilmirsiniz.'; $('blocked').classList.remove('hidden');
+    $('qwrap').classList.add('hidden'); $('chatPanel').classList.add('hidden'); $('liveTag').textContent = 'İŞTİRAK ETMİRSİNİZ';
+    return;
+  }
+  hide('blocked'); $('qwrap').classList.remove('hidden');
+  renderChat(s);
+  const c = s.current;
+  if (s.finished) {
+    $('liveTag').textContent = 'MƏRHƏLƏ TAMAMLANDI'; $('question').textContent = 'Mərhələ başa çatdı. Növbəti mərhələni təşkilatçı başladacaq.';
+    $('options').innerHTML = ''; $('confirmBar').classList.add('hidden'); hide('message'); hide('explanation'); $('timer').textContent = '00:00'; lastSig = ''; return;
+  }
+  if (!c) {
+    $('liveTag').textContent = 'GÖZLƏNİLİR'; $('question').textContent = 'Aparıcının və təşkilatçının yarışı başlatmasını gözləyin.';
+    $('options').innerHTML = ''; $('confirmBar').classList.add('hidden'); hide('message'); hide('explanation'); $('timer').textContent = mmss(s.qtime || 60); $('qNumber').textContent = '—'; lastSig = ''; return;
+  }
+  const rem = remainingNow();
+  $('liveTag').textContent = c.revealed ? 'CAVAB AÇIQLANDI' : rem ? 'CANLI SUAL' : 'VAXT BİTDİ';
+  $('qNumber').textContent = c.number + ' / ' + c.total;
+  $('progress').style.width = (c.number / c.total * 100) + '%';
+  $('question').textContent = c.q;
+  renderOptions(s);
+  tickTimer();
+}
+
+function tickTimer(){
+  if (!S || !S.current) return;
+  const rem = remainingNow(), urgent = !S.current.revealed && rem > 0 && rem <= 10;
+  $('timer').textContent = mmss(rem); $('timer').classList.toggle('urgent', urgent); tickBeep(urgent ? rem : 0);
+  if (rem === 0 && lastSig && !S.current.revealed && !$('options').querySelector('button:disabled')) { lastSig = ''; render(S); }
+}
+setInterval(tickTimer, 250);
+
+async function refresh(){
+  const s = await rpc('get_state', {p_token: token});
+  S = s; fetchedAt = Date.now(); render(s);
+}
+
+$('loginBtn').onclick = doLogin;
+$('code').addEventListener('keydown', e => { if (e.key === 'Enter') doLogin(); });
+$('logoutBtn').onclick = () => logout('');
+$('confirmBtn').onclick = async () => {
+  if (picked.opt === null || !S) return;
+  const isMember = S.identity.role === 'member', opt = picked.opt;
+  $('confirmBtn').disabled = true;
+  try {
+    await rpc(isMember ? 'suggest' : 'submit_answer', isMember ? {p_token: token, p_option: opt} : {p_token: token, p_option: opt});
+    await refresh();
+  } catch (e) { note('message', e.message); lastSig = ''; try { await refresh(); } catch (_) {} }
+};
+async function sendChat(){
+  const v = $('chatInput').value.trim(); if (!v) return;
+  $('chatInput').value = '';
+  try { await rpc('send_chat', {p_token: token, p_body: v}); await refresh(); } catch (e) { alert(e.message); $('chatInput').value = v; }
+}
+$('chatSend').onclick = sendChat;
+$('chatInput').addEventListener('keydown', e => { if (e.key === 'Enter') sendChat(); });
+
+// Kopyalama/çap qorumaları yalnız sual bölməsində
+['contextmenu','copy','cut','selectstart','dragstart'].forEach(ev => $('qwrap').addEventListener(ev, e => e.preventDefault()));
+
+poll(refresh, 1000);
+</script>
+</body>
+</html>

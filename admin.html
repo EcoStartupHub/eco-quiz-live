@@ -1,0 +1,331 @@
+<!doctype html>
+<html lang="az">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Eco-Quiz Live Control Center</title>
+<link rel="icon" href="assets/logo.png">
+<link rel="stylesheet" href="assets/theme.css">
+<style>
+body.printcodes .panel:not(#teamsPanel),body.printcodes header.top{display:none!important}
+body.printcodes #teamsPanel .noprint{display:none!important}
+.pad{margin-top:12px}
+.sublabel{font-size:12px;color:var(--muted);margin:14px 0 4px;letter-spacing:1px;font-weight:800;text-transform:uppercase}
+.warnbox{border-color:#ffd36b66;background:#ffd36b14;color:#ffe6a3}
+</style>
+</head>
+<body>
+<main class="shell">
+  <header class="top">
+    <div class="brand"><img class="logo" src="assets/logo.png" alt="Eco-Quiz Live" width="48" height="48"><div>ECO-QUIZ LIVE<small>TOURNAMENT CONTROL CENTER</small></div></div>
+    <span class="pill" id="adminPill">ADMIN CONSOLE</span>
+  </header>
+
+  <section id="login" class="panel" style="max-width:480px;margin:8vh auto">
+    <div class="eyebrow">SECURE ACCESS</div>
+    <h1 class="title">Admin giriş</h1>
+    <input id="pin" type="password" class="field" placeholder="Admin PIN" autocomplete="off">
+    <button class="btn" style="width:100%" id="loginBtn">DAXİL OL &rarr;</button>
+    <p id="loginMsg" class="muted"></p>
+  </section>
+
+  <div id="panel" class="hidden">
+    <!-- Cari vəziyyət -->
+    <section class="panel hero">
+      <div class="eyebrow" id="eyebrow">—</div>
+      <h1 class="title" id="stageTitle">—</h1>
+      <div class="grid">
+        <div class="stat"><b id="status">Gözlənilir</b><span class="tiny" id="hostStatus">—</span></div>
+        <div class="stat"><b id="timer" class="timer">01:00</b><span class="tiny">Qalan vaxt</span></div>
+        <div class="stat"><b id="count">0 / 8</b><span class="tiny">İştirakçı (mərhələdə / tələb olunan)</span></div>
+        <div class="stat"><b id="qnum">&mdash;</b><span class="tiny" id="answeredInfo">Sual</span></div>
+      </div>
+      <h2 id="question" class="qtext"></h2>
+      <div id="answer" class="answerbox hidden"></div>
+      <div class="actions">
+        <button class="btn" data-act="start">YARIŞI BAŞLAT</button>
+        <button class="btn warn" id="testModeBtn" data-act="test">TEST MODE: BAĞLI</button>
+        <button class="btn warn" data-act="starttest">TEST İLƏ BAŞLA (HAZIRKI İŞTİRAKÇILARLA)</button>
+        <button class="btn warn" data-act="reveal">CAVABI AÇIQLA</button>
+        <button class="btn secondary" data-act="next">NÖVBƏTİ SUAL</button>
+        <button class="btn secondary" data-act="advance">NÖVBƏTİ MƏRHƏLƏ &rarr;</button>
+      </div>
+      <div class="sublabel">Proyektor ekranı</div>
+      <div class="actions">
+        <button class="btn secondary" data-mode="poster">POSTER</button>
+        <button class="btn secondary" data-mode="break">FASİLƏ</button>
+        <button class="btn secondary" data-mode="leaderboard">SIRALAMANI GÖSTƏR</button>
+        <button class="btn secondary" data-mode="normal">NORMAL EKRAN</button>
+      </div>
+      <div id="testBanner" class="notice warnbox hidden"><b>TEST REJİMİ AKTİVDİR:</b> Tam say gözləmədən hazırda mərhələdə olan iştirakçılarla yarışı başlada bilərsiniz.</div>
+      <p class="tiny">Xallar yalnız cavab açıqlananda yenilənir. Cavab verməyənə tam sual vaxtı (60 san) hesablanır. Bərabərlikdə bütün suallara sərf olunan kumulyativ vaxt azı olan üstündür.</p>
+    </section>
+
+    <!-- Mərhələyə keçid -->
+    <section class="panel" id="jumpPanel">
+      <h2>Mərhələyə keçid və iştirakçıların seçilməsi</h2>
+      <p class="muted">İstənilən mərhələyə keçə bilərsiniz. Seçilmiş mərhələnin əvvəlki cavabları silinir və o, təzədən başlayır.</p>
+      <div class="row">
+        <select id="jumpSeq" class="field" style="max-width:340px"></select>
+        <button class="btn secondary" id="jumpLoad">İŞTİRAKÇILARI GÖSTƏR</button>
+      </div>
+      <div id="jumpList" class="picklist"></div>
+      <div class="row">
+        <button class="btn" id="jumpGo">SEÇİLƏNLƏRLƏ KEÇ</button>
+        <button class="btn secondary" id="jumpAuto">AVTOMATİK KEÇ (əvvəlki nəticəyə görə)</button>
+      </div>
+      <p class="tiny">Avtomatik: 1/4 — bütün komandalar; 1/2 — 1/4-ün ilk 4-ü; Böyük final — 1/2-nin ilk 2-si; Superfinal — çempion komandanın iki üzvü.</p>
+    </section>
+
+    <!-- Qeydiyyat -->
+    <section class="panel" id="teamsPanel">
+      <div class="top"><h2 style="margin:0">Komandalar və giriş kodları</h2><span class="pill" id="teamCount">0 komanda</span></div>
+      <p class="muted noprint">Qeydiyyatı yalnız admin edir. 1/4 finalda (onlayn) və superfinalda hər nəfər öz şəxsi kodu ilə, 1/2 və Böyük finalda (zalda) komanda kodu ilə daxil olur.</p>
+      <div class="row noprint">
+        <input id="tName" class="field" maxlength="30" placeholder="Komanda adı">
+        <input id="tHead" class="field" maxlength="40" placeholder="Baş üzvün adı">
+        <input id="tMember" class="field" maxlength="40" placeholder="Adi üzvün adı">
+        <button class="btn" id="addTeam">KOMANDA ƏLAVƏ ET</button>
+      </div>
+      <div style="overflow-x:auto;margin-top:14px">
+        <table class="tbl"><thead><tr><th>Komanda</th><th>Komanda kodu<br><span class="tiny">1/2 və Böyük final</span></th><th>Baş üzv · şəxsi kod</th><th>Adi üzv · şəxsi kod</th><th class="noprint"></th></tr></thead><tbody id="teamRows"></tbody></table>
+      </div>
+      <div class="actions noprint pad">
+        <button class="btn secondary" id="printCodes">KODLARI ÇAP ET</button>
+        <button class="btn secondary" id="codesCsv">KODLAR CSV &darr;</button>
+      </div>
+    </section>
+
+    <!-- Liderlər -->
+    <section class="panel">
+      <div class="top"><h2 style="margin:0">&#127942; Cari mərhələnin liderləri</h2><span class="pill">OFFICIAL RANKING</span></div>
+      <div id="board"></div>
+      <div class="sublabel">Bütün mərhələlərin nəticələri</div>
+      <div class="tabs" id="resTabs"></div>
+      <div id="resBoard"></div>
+    </section>
+
+    <!-- Çat -->
+    <section class="panel">
+      <h2>&#128172; Çat nəzarəti</h2>
+      <div class="row">
+        <select id="chatTeam" class="field" style="max-width:340px"></select>
+        <span class="pill" id="chatState">—</span>
+      </div>
+      <div class="actions pad">
+        <button class="btn secondary" data-chat="default">ÇAT: MƏRHƏLƏNİN QAYDASI</button>
+        <button class="btn secondary" data-chat="on">ÇATI MƏCBURİ AÇ</button>
+        <button class="btn secondary" data-chat="off">ÇATI MƏCBURİ BAĞLA</button>
+      </div>
+      <div class="chatlog" id="adminChat" style="height:280px;margin-top:12px"></div>
+      <div class="sublabel">Üzvün tövsiyələri</div>
+      <div id="adminSug" class="tiny">Komanda seçin.</div>
+    </section>
+
+    <section class="panel">
+      <h2>Ssenari cədvəli</h2>
+      <div class="grid" id="schedule"></div>
+    </section>
+
+    <section class="panel">
+      <h2>Əməliyyat jurnalı və ixrac</h2>
+      <div class="actions"><button class="btn secondary" id="csvBtn">CSV EXPORT &darr;</button><button class="btn danger" id="resetBtn">TURNİRİ SIFIRLA</button></div>
+      <p class="tiny">Gün bitəndə “Turniri sıfırla” basmayın; yalnız “Növbəti mərhələ” və CSV nüsxəsi. Verilənlər Supabase-də saxlanılır.</p>
+      <div id="audit" class="tiny" style="margin-top:10px"></div>
+    </section>
+  </div>
+</main>
+
+<script src="assets/config.js"></script>
+<script src="assets/common.js"></script>
+<script>
+const {rpc, store, esc, mmss, letter, poll} = Eco;
+const $ = id => document.getElementById(id);
+let tok = store.get('eco_admin') || null, A = null, fetchedAt = 0, resSeq = 1, logCache = null;
+let lastListSig = '', lastTeamsSig = '';
+
+async function call(fn, args){
+  try { return await rpc(fn, Object.assign({p_token: tok}, args || {})); }
+  catch (e) { if (/Admin icazəsi/.test(e.message)) { logout('Sessiya bitib. Yenidən daxil olun.'); } throw e; }
+}
+function logout(m){ tok = null; store.del('eco_admin'); A = null; $('panel').classList.add('hidden'); $('login').classList.remove('hidden'); $('loginMsg').textContent = m || ''; }
+async function doLogin(){
+  $('loginBtn').disabled = true;
+  try {
+    const r = await rpc('admin_login', {p_pin: $('pin').value});
+    if (!r.ok) { $('loginMsg').textContent = r.message; return; }
+    tok = r.token; store.set('eco_admin', tok); $('pin').value = ''; $('loginMsg').textContent = '';
+    await refresh();
+  } catch (e) { $('loginMsg').textContent = e.message; } finally { $('loginBtn').disabled = false; }
+}
+$('loginBtn').onclick = doLogin; $('pin').addEventListener('keydown', e => { if (e.key === 'Enter') doLogin(); });
+
+async function act(fn, args, okMsg){
+  try { const r = await call(fn, args); if (r && r.message && okMsg !== false) toast(r.message); await refresh(); return r; }
+  catch (e) { alert(e.message); }
+}
+function toast(m){ const t = $('adminPill'); t.textContent = m; setTimeout(() => t.textContent = 'ADMIN CONSOLE', 4000); }
+
+const stageOf = seq => (A.stages || []).find(s => s.seq === seq);
+const remainingNow = () => (!A || !A.current || A.current.revealed || A.remaining <= 0) ? 0 : Math.max(0, Math.ceil(A.remaining - (Date.now() - fetchedAt) / 1000));
+const nameOfTeam = id => ((A.teams || []).find(t => t.id === id) || {}).name || ('#' + id);
+function allPlayers(){ const r = []; (A.teams || []).forEach(t => t.players.forEach(p => r.push({id: p.id, label: p.name + ' · ' + t.name + (p.role === 'head' ? ' (baş üzv)' : ' (adi üzv)')}))); return r; }
+
+function renderBoardHtml(items, individual){
+  return (items || []).map(x => `<div class="boardrow"><div class="rank">#${x.rank}</div><div><b>${esc(x.name)}</b><div class="tiny">${individual ? esc(x.team_name) : esc((x.member1||'') + (x.member2 ? ' & ' + x.member2 : ''))}</div></div><div class="score">${x.score} xal</div><div class="tiny">${(x.correct_ms/1000).toFixed(1)}s · ${x.correct_count} düz.</div></div>`).join('') || '<p class="muted">Nəticə yoxdur.</p>';
+}
+
+function render(){
+  const s = A, st = stageOf(s.stage.seq), c = s.current;
+  $('eyebrow').textContent = (s.stage.day || '').toUpperCase() + ' · APARICI: ' + (s.stage.host || '').toUpperCase() + (s.stage.online ? ' · ONLAYN' : ' · ZALDA');
+  $('stageTitle').textContent = s.stage.label;
+  $('status').textContent = s.finished ? 'Tamamlandı' : s.running ? (c && c.revealed ? 'Cavab açıqlandı' : 'Gedir') : 'Gözlənilir';
+  $('hostStatus').textContent = 'Aparıcı: ' + s.stage.host;
+  $('count').textContent = s.participants + ' / ' + (st ? st.expected : '?');
+  $('qnum').textContent = c ? c.number + ' / ' + c.total : '—';
+  $('answeredInfo').textContent = s.running ? 'Cavab verdi: ' + s.answered_count + ' / ' + s.participants : 'Sual';
+  $('question').textContent = c ? c.q : '';
+  if (c && c.revealed) { $('answer').textContent = 'DÜZGÜN CAVAB: ' + letter(c.answer) + '. ' + c.o[c.answer]; $('answer').classList.remove('hidden'); } else $('answer').classList.add('hidden');
+  $('testModeBtn').textContent = 'TEST MODE: ' + (s.test_mode ? 'AÇIQ' : 'BAĞLI');
+  $('testBanner').classList.toggle('hidden', !s.test_mode);
+  $('board').innerHTML = renderBoardHtml(s.leaderboard, s.stage.mode === 'individual');
+  $('chatState').textContent = 'ÇAT: ' + (s.chat_on ? 'AÇIQ' : 'BAĞLI') + (s.chat_override === null ? ' (qayda)' : ' (məcburi)');
+
+  // mərhələ seçimi
+  const sel = $('jumpSeq');
+  if (!sel.options.length) sel.innerHTML = s.stages.map(x => `<option value="${x.seq}">${esc(x.label)} — ${esc(x.day_label)} · ${esc(x.host)}${x.online ? ' · onlayn' : ''}</option>`).join('');
+
+  // komandalar
+  const tsig = JSON.stringify(s.teams);
+  if (tsig !== lastTeamsSig) {
+    lastTeamsSig = tsig;
+    $('teamCount').textContent = s.teams.length + ' komanda';
+    $('teamRows').innerHTML = s.teams.map(t => {
+      const h = t.players.find(p => p.role === 'head') || {}, m = t.players.find(p => p.role === 'member') || {};
+      return `<tr><td><b>${esc(t.name)}</b></td><td><code class="k">${esc(t.team_code)}</code></td><td>${esc(h.name)}<br><code class="k">${esc(h.code)}</code></td><td>${esc(m.name)}<br><code class="k">${esc(m.code)}</code></td>
+        <td class="noprint"><div class="row"><button class="btn secondary sm" data-edit="${t.id}">Dəyiş</button><button class="btn secondary sm" data-regen="${t.id}">Yeni kod</button><button class="btn danger sm" data-del="${t.id}">Sil</button></div></td></tr>`;
+    }).join('') || '<tr><td colspan="5" class="muted">Hələ komanda əlavə edilməyib.</td></tr>';
+    const cs = $('chatTeam'), cur = cs.value;
+    cs.innerHTML = '<option value="">— komanda seçin —</option>' + s.teams.map(t => `<option value="${t.id}">${esc(t.name)}</option>`).join('');
+    cs.value = cur;
+  }
+
+  // nəticə tabları
+  $('resTabs').innerHTML = s.stages.map(x => `<button class="btn secondary sm ${x.seq === resSeq ? 'on' : ''}" data-res="${x.seq}">${esc(x.label)}</button>`).join('');
+  $('resBoard').innerHTML = renderBoardHtml(s.boards[String(resSeq)], resSeq === 4);
+
+  $('schedule').innerHTML = s.stages.map(x => `<div class="stat"><b>${esc(x.label)}</b><span class="tiny">${esc(x.day_label)} · Aparıcı: ${esc(x.host)} · ${x.online ? 'onlayn' : 'zalda'} · ${x.expected} ${x.mode === 'team' ? 'komanda' : 'iştirakçı'}</span></div>`).join('');
+  $('audit').innerHTML = (s.audit || []).map(a => `<div>${new Date(a.at).toLocaleString('az')} · <b>${esc(a.event)}</b> ${esc(a.details)}</div>`).join('') || 'Jurnal boşdur.';
+  tickTimer();
+}
+function tickTimer(){ if (A) $('timer').textContent = mmss(remainingNow()); }
+setInterval(tickTimer, 250);
+
+async function refresh(){
+  if (!tok) return;
+  A = await call('admin_state', {}); fetchedAt = Date.now();
+  $('login').classList.add('hidden'); $('panel').classList.remove('hidden');
+  render();
+  const tid = parseInt($('chatTeam').value || '0', 10);
+  if (tid) { try { logCache = await call('admin_chat_log', {p_team_id: tid}); renderLog(); } catch (_) {} }
+  else { $('adminChat').innerHTML = '<div class="tiny">Komanda seçin.</div>'; $('adminSug').textContent = 'Komanda seçin.'; }
+}
+function renderLog(){
+  const L = logCache, lab = {head: 'Baş üzv', member: 'Adi üzv', team: 'Komanda'};
+  const log = $('adminChat'), near = log.scrollHeight - log.scrollTop - log.clientHeight < 60;
+  const sig = L.messages.length + ':' + L.suggestions.length;
+  if (sig !== lastListSig) {
+    lastListSig = sig;
+    log.innerHTML = L.messages.map(m => `<div class="msg"><b>${esc(m.sender)} · ${lab[m.role] || ''} · mərhələ ${m.stage}<i>${new Date(m.at).toLocaleTimeString('az')}</i></b>${esc(m.body)}</div>`).join('') || '<div class="tiny">Mesaj yoxdur.</div>';
+    $('adminSug').innerHTML = L.suggestions.map(x => `Mərhələ ${x.stage} · sual ${x.question}: <b>${letter(x.option)}</b> <span class="tiny">(${new Date(x.at).toLocaleTimeString('az')})</span>`).join('<br>') || 'Tövsiyə yoxdur.';
+    if (near) log.scrollTop = log.scrollHeight;
+  }
+}
+$('chatTeam').onchange = () => { lastListSig = ''; refresh().catch(() => {}); };
+
+// ---- düymələr ----
+document.addEventListener('click', async e => {
+  const t = e.target.closest('button'); if (!t || !A) return;
+  if (t.dataset.act) {
+    const a = t.dataset.act;
+    if (a === 'start') act('admin_start', {p_test: false});
+    else if (a === 'starttest') act('admin_start', {p_test: true});
+    else if (a === 'test') act('admin_set_test', {p_on: !A.test_mode}, false);
+    else if (a === 'reveal') act('admin_reveal');
+    else if (a === 'next') act('admin_next');
+    else if (a === 'advance') { if (confirm('Növbəti mərhələyə keçilsin? (iştirakçılar əvvəlki nəticələrə görə avtomatik seçiləcək)')) act('admin_advance'); }
+  } else if (t.dataset.mode) act('admin_display_mode', {p_mode: t.dataset.mode}, false);
+  else if (t.dataset.chat) act('admin_set_chat', {p_on: t.dataset.chat === 'default' ? null : t.dataset.chat === 'on'}, false);
+  else if (t.dataset.res) { resSeq = parseInt(t.dataset.res, 10); render(); }
+  else if (t.dataset.del) {
+    if (confirm('Komanda "' + nameOfTeam(+t.dataset.del) + '" və onun kodları silinsin?')) act('admin_delete_team', {p_team_id: +t.dataset.del}, false);
+  } else if (t.dataset.regen) {
+    if (confirm('Bu komandanın bütün kodları yenilənsin? Köhnə kodlar işləməyəcək.')) act('admin_regen_codes', {p_team_id: +t.dataset.regen}, false);
+  } else if (t.dataset.edit) {
+    const tm = A.teams.find(x => x.id === +t.dataset.edit); if (!tm) return;
+    const h = tm.players.find(p => p.role === 'head'), m = tm.players.find(p => p.role === 'member');
+    const n = prompt('Komanda adı:', tm.name); if (n === null) return;
+    const hh = prompt('Baş üzvün adı:', h.name); if (hh === null) return;
+    const mm = prompt('Adi üzvün adı:', m.name); if (mm === null) return;
+    act('admin_update_team', {p_team_id: tm.id, p_name: n, p_head: hh, p_member: mm}, false);
+  }
+});
+
+$('addTeam').onclick = async () => {
+  const r = await act('admin_add_team', {p_name: $('tName').value, p_head: $('tHead').value, p_member: $('tMember').value}, false);
+  if (r && r.ok) { $('tName').value = ''; $('tHead').value = ''; $('tMember').value = ''; $('tName').focus(); }
+};
+
+// ---- mərhələyə keçid ----
+function loadJump(){
+  const seq = +$('jumpSeq').value, st = stageOf(seq), cur = (A.participant_ids || {})[String(seq)] || [];
+  const items = st.mode === 'team' ? A.teams.map(t => ({id: t.id, label: t.name})) : allPlayers();
+  $('jumpList').innerHTML = items.map(i => `<label><input type="checkbox" value="${i.id}" ${cur.includes(i.id) ? 'checked' : ''}> ${esc(i.label)}</label>`).join('') || '<span class="muted">Əvvəlcə komanda əlavə edin.</span>';
+}
+$('jumpLoad').onclick = () => A && loadJump();
+$('jumpSeq').onchange = () => A && loadJump();
+function jumpWarn(seq){ return 'Diqqət: "' + stageOf(seq).label + '" mərhələsinin əvvəlki cavabları silinəcək və o, təzədən başlayacaq. Davam edilsin?'; }
+$('jumpGo').onclick = () => {
+  const seq = +$('jumpSeq').value, ids = [...$('jumpList').querySelectorAll('input:checked')].map(i => +i.value);
+  if (!ids.length) { alert('Ən azı bir iştirakçı seçin (və ya "İştirakçıları göstər" düyməsini basın).'); return; }
+  const st = stageOf(seq);
+  if (ids.length !== st.expected && !confirm('Bu mərhələ üçün ' + st.expected + ' iştirakçı gözlənilir, siz ' + ids.length + ' seçmisiniz (test rejimi ilə başlatmaq olar). Davam edilsin?')) return;
+  if (confirm(jumpWarn(seq))) act('admin_set_stage', {p_seq: seq, p_ids: ids}, false);
+};
+$('jumpAuto').onclick = () => { const seq = +$('jumpSeq').value; if (confirm(jumpWarn(seq))) act('admin_set_stage', {p_seq: seq, p_ids: null}, false); };
+
+// ---- çap və CSV ----
+function dl(name, text, mime){ const b = new Blob(['﻿' + text], {type: (mime || 'text/csv') + ';charset=utf-8'}), u = URL.createObjectURL(b), a = document.createElement('a'); a.href = u; a.download = name; a.click(); setTimeout(() => URL.revokeObjectURL(u), 2000); }
+const q = v => { v = v == null ? '' : String(v); return /[",\n;]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v; };
+const line = arr => arr.map(q).join(',');
+$('printCodes').onclick = () => { document.body.classList.add('printcodes'); window.print(); setTimeout(() => document.body.classList.remove('printcodes'), 500); };
+$('codesCsv').onclick = () => {
+  const rows = [line(['Komanda', 'Komanda kodu', 'Baş üzv', 'Baş üzvün kodu', 'Adi üzv', 'Adi üzvün kodu'])];
+  A.teams.forEach(t => { const h = t.players.find(p => p.role === 'head') || {}, m = t.players.find(p => p.role === 'member') || {}; rows.push(line([t.name, t.team_code, h.name, h.code, m.name, m.code])); });
+  dl('eco_quiz_kodlar.csv', rows.join('\n'));
+};
+$('csvBtn').onclick = async () => {
+  try {
+    const d = await call('admin_export', {}), pts = d.points, rows = [line(['Tədbir günü', 'Aparıcı', 'Mərhələ', 'Qeyd növü', 'Sıra', 'Komanda/İştirakçı', 'Üzv 1 / Komanda', 'Üzv 2', 'Ümumi xal', 'Düzgün cavab sayı', 'Ümumi cavablandırma vaxtı (saniyə)', 'Sual №', 'Sual', 'Seçilən cavab', 'Düzgün cavab', 'Düzgünlük', 'Cavab müddəti (saniyə)', 'Sual üzrə xal', 'Qeyd'])];
+    d.stages.forEach(st => {
+      const board = d.boards[String(st.seq)] || [], det = d.details.filter(x => x.stage_seq === st.seq);
+      board.forEach(b => rows.push(line([st.day_label, st.host, st.label, 'YEKUN SIRALAMA', b.rank, b.name, st.mode === 'team' ? b.member1 : b.team_name, st.mode === 'team' ? b.member2 : '', b.score, b.correct_count, (b.correct_ms / 1000).toFixed(3), '', '', '', '', '', '', '', 'Rəsmi sıralama: xal, sonra kumulyativ vaxt'])));
+      det.forEach(x => rows.push(line([st.day_label, st.host, st.label, 'SUAL DETALI', '', x.name, st.mode === 'team' ? x.member1 : x.team_name, st.mode === 'team' ? x.member2 : '', '', '', '', x.number, x.question,
+        x.answered ? x.selected_letter + '. ' + x.selected : 'Cavab yoxdur', x.correct_letter + '. ' + x.correct_text,
+        x.answered ? (x.is_correct ? 'Düzgün' : 'Səhv') : 'Cavabsız', x.elapsed_ms != null ? (x.elapsed_ms / 1000).toFixed(3) : '', x.awarded && x.is_correct ? pts : 0, x.awarded ? 'Cavab açıqlanıb' : 'Hesablanmayıb'])));
+    });
+    dl('eco_quiz_tournament_audit.csv', rows.join('\n'));
+  } catch (e) { alert(e.message); }
+};
+$('resetBtn').onclick = () => {
+  if (!confirm('BÜTÜN nəticələr, cavablar və çat silinəcək. Davam edilsin?')) return;
+  const wipe = confirm('Komandalar və giriş kodları da silinsin?\n\nOK = hamısını sil\nCancel = komandalar qalsın');
+  act('admin_reset', {p_wipe_teams: wipe}, false);
+};
+
+if (tok) refresh().catch(() => logout(''));
+poll(async () => { if (tok) await refresh(); }, 2000);
+</script>
+</body>
+</html>
